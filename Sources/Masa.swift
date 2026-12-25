@@ -42,11 +42,11 @@ import AppKit
     private var symbols: [NSImage] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard let url = Bundle.main.url(forResource: "Dizgi", withExtension: "pdf"),
+        guard let url = Bundle.main.url(forResource: "Layout", withExtension: "pdf"),
               let sheet = PrintSheet(url: url) else {
             let alert = NSAlert()
-            alert.messageText = "Dizgi dosyası bulunamadı."
-            alert.informativeText = "Masa uygulamasını arşivden yeniden çıkarın."
+            alert.messageText = "Masa couldn’t load the screen filter panel."
+            alert.informativeText = "Extract Masa.app from the ZIP file again to restore the layout."
             alert.runModal()
             NSApp.terminate(nil)
             return
@@ -58,7 +58,7 @@ import AppKit
         button.target = self
         button.action = #selector(iconTapped(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        button.setAccessibilityLabel("Masa ekran filtresi")
+        button.setAccessibilityLabel("Masa screen filter")
         controls = FilterPanel(sheet: sheet)
         panel = PaperWindow(contentRect: controls.bounds, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
@@ -67,7 +67,7 @@ import AppKit
         panel.isRestorable = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.title = "Masa — Ekran filtresi"
+        panel.title = "Masa — Screen Filter"
         panel.hasShadow = true
         panel.hidesOnDeactivate = false
         panel.level = NSWindow.Level(rawValue: Veil.overlayLevel.rawValue + 1)
@@ -100,8 +100,8 @@ import AppKit
     private func update(_ filter: Filter) {
         desktop.apply(filter)
         item.button?.image = symbols[filter.enabled ? 1 : 0]
-        let name = filter.enabled ? filter.tint.title + " %\(filter.intensity)" : "Kapalı"
-        item.button?.toolTip = "Masa · \(name) — Sağ tıkla aç veya kapat"
+        let name = filter.enabled ? filter.tint.title + " \(filter.intensity)%" : "Off"
+        item.button?.toolTip = "Masa · \(name) — Right-click to turn the filter on or off"
     }
     func windowDidResignKey(_ notification: Notification) { panel?.orderOut(nil) }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

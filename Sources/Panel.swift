@@ -78,8 +78,8 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
         action = #selector(activate)
         switch purpose {
         case .tint(let tone): setAccessibilityLabel(tone.title)
-        case .power: setAccessibilityLabel("Filtreyi aç")
-        case .quit: setAccessibilityLabel("Masa’dan çık")
+        case .power: setAccessibilityLabel("Turn Filter On")
+        case .quit: setAccessibilityLabel("Quit Masa")
         }
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -94,7 +94,7 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
                 ink.withAlphaComponent(0.065).setFill()
                 NSBezierPath(roundedRect: activeArea, xRadius: 6, yRadius: 6).fill()
             }
-            let r = tone == .amber ? 35.0 : (tone == .paper ? 26.0 : 15.0)
+            let r = tone == .amber ? 26.0 : (tone == .paper ? 22.0 : 16.0)
             let dot = CGPoint(x: x-r-9, y: y)
             let (red, green, blue, a) = tone.rgba
             let color = NSColor(srgbRed: red, green: green, blue: blue, alpha: a + 0.12)
@@ -170,12 +170,12 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
             slider.minValue = 0; slider.maxValue = 100
             slider.isContinuous = true
             slider.target = self; slider.action = #selector(adjust(_:))
-            slider.setAccessibilityLabel(i == 0 ? "Yoğunluk" : "Doku")
+            slider.setAccessibilityLabel(i == 0 ? "Intensity" : "Grain")
             addSubview(slider)
         }
         power.tap = { [weak self] in self?.toggle() }
         exit.tap = { [weak self] in self?.quit() }
-        exit.toolTip = "Masa’dan çık (⌘Q)"
+        exit.toolTip = "Quit Masa (⌘Q)"
         addSubview(power)
         addSubview(exit)
         refresh()
@@ -198,12 +198,12 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
     private func refresh() {
         for (i, button) in picks.enumerated() {
             button.selected = i == settings.tint.rawValue
-            button.setAccessibilityLabel(Tint.allCases[i].title + (button.selected ? ", seçili" : ""))
+            button.setAccessibilityLabel(Tint.allCases[i].title + (button.selected ? ", selected" : ""))
         }
         strength.doubleValue = Double(settings.intensity)
         texture.doubleValue = Double(settings.grain)
         power.selected = settings.enabled
-        power.setAccessibilityLabel(settings.enabled ? "Filtreyi kapat" : "Filtreyi aç")
+        power.setAccessibilityLabel(settings.enabled ? "Turn Filter Off" : "Turn Filter On")
         needsDisplay = true
         changed(settings)
     }
@@ -215,8 +215,8 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
         let title = NSRect(x: 0, y: 0, width: 440, height: 108)
         sheet.printArea(title, into: title)
         let active = settings.enabled
-        sheet.label(active ? 644 : 608, x: active ? 395 : 388, at: 25, width: 58)
-        disk(CGPoint(x: active ? 370 : 356, y: 25), 3.35, active ?
+        sheet.label(active ? 644 : 608, x: 400, at: 25, width: 40)
+        disk(CGPoint(x: 378, y: 25), 3.35, active ?
              NSColor(srgbRed: 0.16, green: 0.40, blue: 0.29, alpha: 1) :
              NSColor(white: 0.59, alpha: 1))
         let proof = NSRect(x: 30, y: 110, width: 380, height: 182)
@@ -230,12 +230,12 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
         border.stroke()
         rule.setFill()
         for y in [347.0, 435.0] { NSRect(x: 30, y: y, width: 380, height: 0.8).fill() }
-        sheet.label(428, x: 65, at: 372, width: 95)
-        sheet.label(464, x: 50, at: 412, width: 58)
+        sheet.label(428, x: 63, at: 372, width: 95)
+        sheet.label(464, x: 52, at: 412, width: 68)
         let font = NSFont(name: "TimesNewRomanPSMT", size: 16) ?? NSFont.systemFont(ofSize: 15)
         let attr: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: ink]
         for (i, n) in [settings.intensity, settings.grain].enumerated() {
-            let str = "%\(n)" as NSString
+            let str = "\(n)%" as NSString
             let size = str.size(withAttributes: attr)
             str.draw(at: NSPoint(x: 410-size.width, y: 372+CGFloat(i)*40-size.height/2), withAttributes: attr)
         }

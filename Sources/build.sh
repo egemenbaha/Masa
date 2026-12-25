@@ -4,7 +4,7 @@ cd "$(dirname "$0")"
 target="$PWD/../Masa.app"
 if [ "$#" -gt 0 ]; then target="$1"; fi
 if [ -e "$target" ]; then
-    printf '%s\n' "Bu konumda dosya var. Yeni uygulama için farklı bir yol belirtin." >&2
+    printf '%s\n' "The output path already exists. Choose a different path for the new app." >&2
     exit 1
 fi
 stage="$(mktemp -d)"
@@ -12,9 +12,9 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/Masa.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
-cp Dizgi.pdf "$app/Contents/Resources/"
+cp Layout.pdf "$app/Contents/Resources/"
 xcrun swiftc -swift-version 5 -parse-as-library Icon.swift -o "$stage/icon"
-"$stage/icon" Dizgi.pdf "$app/Contents/Resources/Masa.icns"
+"$stage/icon" Layout.pdf "$app/Contents/Resources/Masa.icns"
 for cpu in arm64 x86_64; do
     xcrun swiftc -O -swift-version 5 -parse-as-library -target "$cpu-apple-macosx13.0" \
         Filter.swift Panel.swift Masa.swift -o "$stage/Masa-$cpu"

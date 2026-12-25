@@ -2,7 +2,7 @@ import AppKit
 
 enum Tint: Int, CaseIterable {
     case paper, amber, dim
-    var title: String { ["Kâğıt", "Kehribar", "Loş"][rawValue] }
+    var title: String { ["Paper", "Amber", "Dim"][rawValue] }
     // At full strength the darkest choice still preserves the desktop.
     var rgba: (CGFloat, CGFloat, CGFloat, CGFloat) {
         switch self {

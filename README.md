@@ -1,59 +1,61 @@
 # Masa
 
-Masa, macOS menü çubuğundan yönetilen bir ekran filtresidir. **Kâğıt**, **Kehribar** veya **Loş** tonunu seçip yoğunluğu ve dokuyu ayarlayabilirsiniz. Paneldeki LaTeX denklemi ve grafik, filtreyi tüm ekrana uygulamadan önce sonucu gösterir.
+Masa is a macOS menu bar app that adds a tint and fine grain to your screen. Preview the effect on a LaTeX equation and graph before applying it to every connected display.
 
-**v0.2.0** · macOS 13 ve üzeri · Apple Silicon ve Intel · [Masa-0.2.zip](downloads/Masa-0.2.zip)
+**v0.2.1** · macOS 13 or later · Apple silicon and Intel · [Download Masa](downloads/Masa-0.2.zip)
 
 > [!WARNING]
-> **Bilinen sorun · v0.2.0**
+> **Known issue · Brief flicker when switching apps**
 >
-> Aynı masaüstünde **⌘ Tab** ile uygulama değiştirirken veya izleme dörtgeninde sağa sola kaydırarak **tam ekran uygulamalar arasında geçerken** filtre bir anlığına kaybolabilir. Ekran kısa süreliğine daha parlak görünebilir. Geçiş tamamlandığında filtre kendiliğinden geri gelir.
+> The filter can briefly disappear when you press **⌘ Tab** to switch apps on the same desktop or swipe between **full-screen apps** on the trackpad. The screen may look brighter for a moment. The filter returns automatically when the transition ends.
 
 <p align="center">
-  <img src="docs/Masa.png" width="440" alt="Masa panelinde Kâğıt tonu, yüzde 65 yoğunluk ve yüzde 25 dokuyla sönümlü salınım önizlemesi">
+  <img src="docs/Masa.png" width="440" alt="Masa’s Screen Filter panel previewing a damped oscillation with Paper selected, 65% intensity and 25% grain">
 </p>
 
-## Kullanım
+## Getting started
 
-1. [Masa-0.2.zip](downloads/Masa-0.2.zip) dosyasını indirip açın. İçindeki `Masa.app` uygulamasını çalıştırın. Uygulama yerel olarak imzalanmıştır. Apple noter onayı yoktur.
-2. Menü çubuğundaki **𝓜** simgesine tıklayın. Tonu seçin, **Yoğunluk** ve **Doku** ayarlarını önizlemede deneyin.
-3. **Filtreyi aç** düğmesi ayarları bağlı ekranlara uygular. **Esc** ile paneli gizleyebilirsiniz. Simgeye sağ tıklamak filtreyi açar veya kapatır.
+1. Unzip the download and open `Masa.app`. The app is locally signed and has not been notarized by Apple.
+2. Click **𝓜** in the menu bar. Choose **Paper**, **Amber**, or **Dim** and adjust **Intensity** and **Grain**.
+3. Click **Turn Filter On**. Changes take effect immediately while the filter is on.
 
-Masa her açılışta filtre kapalı olarak başlar. Varsayılan ayarlar Kâğıt, %65 yoğunluk ve %25 dokudur. Ayarlar yalnızca uygulama çalışırken bellekte tutulur.
+Press **Esc** to hide the panel. Right-click **𝓜** to turn the filter on or off without opening the panel. **Quit** closes Masa and removes the filter from every display.
 
-## Nasıl çalışır?
+Masa starts with the filter off and Paper selected at 65% intensity and 25% grain. Settings reset when you quit.
 
-Masa her ekranda fare tıklamalarını alttaki uygulamaya geçiren saydam bir katman kullanır. Ekran görüntüsü almaz, etkin uygulamaların adlarını kaydetmez ve ağ bağlantısı kurmaz. Renk profilini ve donanım parlaklığını değiştirmez. Renk doğruluğu gerektiren işler için filtreyi kapatabilirsiniz.
+## How it works
 
-v0.2.0, ekran düzeni yenilendiğinde mevcut katmanları korur. Masa, uygulama veya masaüstü değiştiğinde bu katmanların görünürlüğünü kontrol eder.
+Masa places a transparent overlay on each display. Clicks pass through to the app underneath. Masa keeps the overlays in place when the display list refreshes and checks their visibility when you switch apps or Spaces.
 
-## Kaynaktan derleme
+Masa works offline. It does not capture your screen, log which apps you use, or save your settings. Your display’s color profile and hardware brightness stay unchanged. Turn the filter off for color-critical work.
 
-Mac’te Xcode Command Line Tools kuruluysa depo kökünde şu komutu çalıştırın.
+## Build from source
 
-```sh
-bash Kaynak/build.sh
-```
-
-Komut `Masa.app` oluşturur. Aynı adlı uygulama varsa farklı bir çıktı yolu seçin.
+With Xcode Command Line Tools installed, run this command from the project root.
 
 ```sh
-bash Kaynak/build.sh "$PWD/Masa-yerel.app"
+bash Sources/build.sh
 ```
 
-[Dizgi.pdf](Kaynak/Dizgi.pdf) depoya dahildir. Yalnızca [Dizgi.tex](Kaynak/Dizgi.tex) dosyasını düzenlerseniz PDF’yi Tectonic ile yeniden oluşturmanız gerekir.
+The script creates `Masa.app`. If that path already exists, choose another output path.
 
 ```sh
-tectonic -o Kaynak Kaynak/Dizgi.tex
+bash Sources/build.sh "$PWD/Masa-local.app"
 ```
 
-## Test
+The project includes [Layout.pdf](Sources/Layout.pdf), so the build works without TeX. If you edit [Layout.tex](Sources/Layout.tex), regenerate the PDF with Tectonic before building.
 
-Aşağıdaki test, masaüstüne filtre uygulamadan paneli ve iki ekranlı bir düzeni sınar. Ekran listesi 1.000 kez yenilendiğinde ve 334 kez geçici olarak boş geldiğinde katmanların korunduğunu denetler. Geçiş animasyonunun her karesini ölçmez.
+```sh
+tectonic -o Sources Sources/Layout.tex
+```
+
+## Run the tests
+
+The tests render the panel offscreen, check the English accessibility labels and simulate two displays. They verify that 1,000 display list refreshes and 334 temporarily empty lists preserve the original overlays. They do not measure individual frames during macOS transitions.
 
 ```sh
 OUT="$(mktemp -d)"
 xcrun swiftc -swift-version 5 -parse-as-library \
-  Kaynak/Filter.swift Kaynak/Panel.swift Tests/Check.swift -o "$OUT/check"
-"$OUT/check" Kaynak/Dizgi.pdf "$OUT"
+  Sources/Filter.swift Sources/Panel.swift Tests/Check.swift -o "$OUT/check"
+"$OUT/check" Sources/Layout.pdf "$OUT"
 ```

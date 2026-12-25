@@ -28,10 +28,19 @@ import AppKit
             return bytes
         }
         precondition(panel.settings == Filter())
+        precondition(Tint.allCases.map(\.title) == ["Paper", "Amber", "Dim"])
+        precondition(panel.strength.accessibilityLabel() == "Intensity")
+        precondition(panel.texture.accessibilityLabel() == "Grain")
+        precondition(panel.exit.accessibilityLabel() == "Quit Masa")
+        precondition(panel.power.accessibilityLabel() == "Turn Filter On")
         let paper = try render("Masa")
         for tone in Tint.allCases {
             panel.picks[tone.rawValue].performClick(nil)
             precondition(panel.settings.tint == tone && !panel.settings.enabled)
+            for (index, button) in panel.picks.enumerated() {
+                let expected = Tint.allCases[index].title + (index == tone.rawValue ? ", selected" : "")
+                precondition(button.accessibilityLabel() == expected)
+            }
         }
         let dim = try render("Dim")
         panel.picks[1].performClick(nil)
@@ -39,6 +48,7 @@ import AppKit
         precondition(paper != amber && paper != dim && amber != dim)
         panel.power.performClick(nil)
         precondition(panel.settings.visible)
+        precondition(panel.power.accessibilityLabel() == "Turn Filter Off")
         _ = try render("Enabled")
         for (slider, n) in [(panel.strength, 88), (panel.texture, 11)] {
             slider.doubleValue = Double(n)
@@ -47,6 +57,8 @@ import AppKit
         precondition(panel.settings.intensity == 88 && panel.settings.grain == 11)
         panel.power.performClick(nil)
         precondition(!panel.settings.enabled)
+        precondition(panel.power.accessibilityLabel() == "Turn Filter On")
+        print("PASS — English preset, slider, toggle and quit labels")
         _ = try render("Changed")
         for level in [0, 25, 50, 75, 100] {
             panel.strength.doubleValue = Double(level)

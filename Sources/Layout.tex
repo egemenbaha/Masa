@@ -22,7 +22,7 @@
 % The upper 110 points form the running head and title.
 \node[anchor=west,font=\sz{13}\bfseries] at (30,25) {M\kern2bp A\kern2bp S\kern2bp A};
 \draw[ink,line width=.6bp] (30,43) -- (410,43);
-\node[font=\displayface\sz{35}] at (220,78) {Ekran filtresi};
+\node[font=\displayface\sz{35}] at (220,78) {Screen Filter};
 % A mathematical print proof, 380 by 182. The envelope and trace agree.
 \begin{scope}[shift={(30,110)}]
   \node[scale=1.98] at (190,29) {$x(t)=A\,e^{-\beta t}\cos(\omega t)$};
@@ -39,19 +39,19 @@
     \draw[curve,line width=1.6bp,line join=round]
       plot[domain=0:292,samples=340] (\x,{-36*exp(-\x/158)*cos(4.285714*\x)});
   \end{scope}
-  \node[font=\sz{14}] at (190,160) {\textbf{Şekil 1.}\enspace\textit{Sönümlü salınım}};
+  \node[font=\sz{14}] at (190,160) {\textbf{Figure 1.}\enspace\textit{Damped oscillation}};
 \end{scope}
 % The controls are real Mac buttons and sliders, with these printed labels.
-\labelrow{320}{Kâğıt}
-\labelrow{356}{Kehribar}
-\labelrow{392}{Loş}
-\labelrow{428}{Yoğunluk}
-\labelrow{464}{Doku}
-\labelrow{500}{\textit{Çıkış}}
-\labelrow{536}{\color{white}Filtreyi aç}
-\labelrow{572}{\color{white}Filtreyi kapat}
-\node[font=\sz{15}\itshape,text=mute] at (220,608) {Kapalı};
-\node[font=\sz{15}\itshape,text=curve] at (220,644) {Açık};
+\labelrow{320}{Paper}
+\labelrow{356}{Amber}
+\labelrow{392}{Dim}
+\labelrow{428}{Intensity}
+\labelrow{464}{Grain}
+\labelrow{500}{\textit{Quit}}
+\labelrow{536}{\color{white}Turn Filter On}
+\labelrow{572}{\color{white}Turn Filter Off}
+\node[font=\sz{15}\itshape,text=mute] at (220,608) {Off};
+\node[font=\sz{15}\itshape,text=curve] at (220,644) {On};
 \node[scale=2.4] at (220,683) {$\mathcal{M}$};
 \node[scale=9.2] at (220,765) {$\mathcal{M}$};
 \end{tikzpicture}
