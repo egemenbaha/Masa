@@ -1,0 +1,58 @@
+% Masa. Vector type specimens. Each coordinate is in macOS points, from top left.
+\documentclass{article}
+\usepackage[paperwidth=440bp,paperheight=850bp,margin=0bp]{geometry}
+\usepackage{fontspec}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\setmainfont{lmroman10-regular.otf}[ItalicFont=lmroman10-italic.otf,
+   BoldFont=lmroman10-bold.otf,Ligatures=TeX]
+\newfontface\displayface{lmroman17-regular.otf}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\topskip}{0pt}
+\definecolor{ink}{HTML}{23231F}
+\definecolor{mute}{HTML}{59584F}
+\definecolor{curve}{HTML}{233D39}
+\definecolor{decay}{HTML}{B26443}
+\newcommand{\sz}[1]{\fontsize{#1bp}{#1bp}\selectfont}
+\newcommand{\labelrow}[2]{\node[font=\sz{17}] at (220,#1) {#2};}
+\begin{document}
+\noindent\begin{tikzpicture}[x=1bp,y=-1bp,every node/.style={inner sep=0pt,outer sep=0pt,text=ink}]
+\path[use as bounding box] (0,0) rectangle (440,849);
+% The upper 110 points form the running head and title.
+\node[anchor=west,font=\sz{13}\bfseries] at (30,25) {M\kern2bp A\kern2bp S\kern2bp A};
+\draw[ink,line width=.6bp] (30,43) -- (410,43);
+\node[font=\displayface\sz{35}] at (220,78) {Ekran filtresi};
+% A mathematical print proof, 380 by 182. The envelope and trace agree.
+\begin{scope}[shift={(30,110)}]
+  \node[scale=1.98] at (190,29) {$x(t)=A\,e^{-\beta t}\cos(\omega t)$};
+  \node[anchor=east,scale=1.5] at (358,29) {$(1)$};
+  \begin{scope}[shift={(41,101)}]
+    \draw[mute,line width=.55bp,-{Stealth[length=4bp]}] (-5,0) -- (304,0);
+    \draw[mute,line width=.55bp,-{Stealth[length=4bp]}] (0,41) -- (0,-48);
+    \node[anchor=east,scale=1.4] at (-7,-40) {$x$};
+    \node[anchor=west,scale=1.4] at (310,0) {$t$};
+    \foreach \s in {1,-1}{
+      \draw[decay,line width=.97bp,dash pattern=on 3bp off 2.8bp]
+        plot[domain=0:292,samples=60] (\x,{\s*36*exp(-\x/158)});
+    }
+    \draw[curve,line width=1.6bp,line join=round]
+      plot[domain=0:292,samples=340] (\x,{-36*exp(-\x/158)*cos(4.285714*\x)});
+  \end{scope}
+  \node[font=\sz{14}] at (190,160) {\textbf{Şekil 1.}\enspace\textit{Sönümlü salınım}};
+\end{scope}
+% The controls are real Mac buttons and sliders, with these printed labels.
+\labelrow{320}{Kâğıt}
+\labelrow{356}{Kehribar}
+\labelrow{392}{Loş}
+\labelrow{428}{Yoğunluk}
+\labelrow{464}{Doku}
+\labelrow{500}{\textit{Çıkış}}
+\labelrow{536}{\color{white}Filtreyi aç}
+\labelrow{572}{\color{white}Filtreyi kapat}
+\node[font=\sz{15}\itshape,text=mute] at (220,608) {Kapalı};
+\node[font=\sz{15}\itshape,text=curve] at (220,644) {Açık};
+\node[scale=2.4] at (220,683) {$\mathcal{M}$};
+\node[scale=9.2] at (220,765) {$\mathcal{M}$};
+\end{tikzpicture}
+\end{document}

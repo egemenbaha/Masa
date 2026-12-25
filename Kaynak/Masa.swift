@@ -1,0 +1,140 @@
+import AppKit
+
+@MainActor final class PaperWindow: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+    override func cancelOperation(_ sender: Any?) { orderOut(nil) }
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
+            if event.charactersIgnoringModifiers == "q" { NSApp.terminate(self); return true }
+            if event.charactersIgnoringModifiers == "w" { orderOut(nil); return true }
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    func place(near button: NSStatusBarButton) {
+        let anchor = button.window?.convertToScreen(button.convert(button.bounds, to: nil))
+        if let screen = button.window?.screen ?? NSScreen.main {
+            let area = screen.visibleFrame
+            let x = (anchor?.midX ?? area.maxX) - frame.width/2
+            let y = min(anchor?.minY ?? area.maxY, area.maxY)
+            let top = min(area.maxY, max(y-5, area.minY+frame.height))
+            let left = max(area.minX+6, min(area.maxX-frame.width-6, x))
+            if frame.minX != left || frame.maxY != top {
+                setFrameTopLeftPoint(NSPoint(x: left, y: top))
+            }
+        } else {
+            center()
+        }
+    }
+
+    func show(near button: NSStatusBarButton) {
+        place(near: button)
+        makeKeyAndOrderFront(nil)
+    }
+}
+
+@MainActor final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
+    private let desktop = Desktop()
+    private var item: NSStatusItem!
+    private var controls: FilterPanel!
+    private var panel: PaperWindow!
+    private var symbols: [NSImage] = []
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        guard let url = Bundle.main.url(forResource: "Dizgi", withExtension: "pdf"),
+              let sheet = PrintSheet(url: url) else {
+            let alert = NSAlert()
+            alert.messageText = "Dizgi dosyası bulunamadı."
+            alert.informativeText = "Masa uygulamasını arşivden yeniden çıkarın."
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        guard let button = item.button else { NSApp.terminate(nil); return }
+        symbols = [sheet.glyph(enabled: false), sheet.glyph(enabled: true)]
+        button.image = symbols[0]
+        button.target = self
+        button.action = #selector(iconTapped(_:))
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        button.setAccessibilityLabel("Masa ekran filtresi")
+        controls = FilterPanel(sheet: sheet)
+        panel = PaperWindow(contentRect: controls.bounds, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: false)
+        panel.isFloatingPanel = true
+        panel.isReleasedWhenClosed = false
+        panel.isRestorable = false
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.title = "Masa — Ekran filtresi"
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.level = NSWindow.Level(rawValue: Veil.overlayLevel.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllApplications, .canJoinAllSpaces, .transient,
+                                    .fullScreenAuxiliary, .ignoresCycle]
+        panel.contentView = controls
+        panel.delegate = self
+        controls.quit = { NSApp.terminate(nil) }
+        controls.changed = { [weak self] filter in self?.update(filter) }
+        update(controls.settings)
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(wake(_:)), name: NSWorkspace.didWakeNotification, object: nil)
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            center.addObserver(self, selector: #selector(switched(_:)), name: name, object: nil)
+        }
+        panel.show(near: button)
+    }
+
+    @objc private func iconTapped(_ sender: NSStatusBarButton) {
+        if NSApp.currentEvent?.type == .rightMouseUp ||
+            NSApp.currentEvent?.modifierFlags.contains(.control) == true {
+            controls.toggle()
+        } else if panel.isVisible {
+            panel.orderOut(nil)
+        } else {
+            panel.show(near: sender)
+        }
+    }
+
+    private func update(_ filter: Filter) {
+        desktop.apply(filter)
+        item.button?.image = symbols[filter.enabled ? 1 : 0]
+        let name = filter.enabled ? filter.tint.title + " %\(filter.intensity)" : "Kapalı"
+        item.button?.toolTip = "Masa · \(name) — Sağ tıkla aç veya kapat"
+    }
+    func windowDidResignKey(_ notification: Notification) { panel?.orderOut(nil) }
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let button = item?.button { panel?.show(near: button) }
+        return true
+    }
+    @objc private func wake(_ notification: Notification) { resync() }
+    @objc private func switched(_ notification: Notification) {
+        // No app identifiers or window contents are read or retained.
+        desktop.checkVisibility()
+    }
+    func applicationDidChangeScreenParameters(_ notification: Notification) { resync() }
+    private func resync() {
+        guard let controls else { return }
+        desktop.apply(controls.settings)
+        desktop.checkVisibility()
+        if panel.isVisible, let button = item.button { panel.place(near: button) }
+    }
+    func applicationWillTerminate(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        desktop.clear()
+        if let item { NSStatusBar.system.removeStatusItem(item) }
+    }
+    func applicationShouldSaveApplicationState(_ app: NSApplication) -> Bool { false }
+    func applicationShouldRestoreApplicationState(_ app: NSApplication) -> Bool { false }
+}
+
+@main @MainActor enum Masa {
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = App()
+        app.setActivationPolicy(.accessory)
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
+    }
+}

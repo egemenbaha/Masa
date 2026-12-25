@@ -1,0 +1,13 @@
+.DS_Store
+*.app/
+.build/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.aux
+*.log
+*.synctex.gz
+.env
+.env.*
+!.env.example
