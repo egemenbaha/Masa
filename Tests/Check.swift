@@ -68,7 +68,8 @@ import AppKit
         precondition(changes.last == panel.settings)
         let initial = FilterPanel(sheet: sheet)
         precondition(initial.settings == Filter())
-        let desktop = Desktop()
+        let desktop = Desktop(transfer: TestTransfer())
+        checkTransitions()
         let a = DisplayArea(id: 1, frame: NSRect(x: 0, y: 0, width: 1440, height: 900))
         let b = DisplayArea(id: 2, frame: NSRect(x: -1920, y: 0, width: 1920, height: 1080))
         let displays = [a, b]

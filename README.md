@@ -2,12 +2,9 @@
 
 Masa is a macOS menu bar app that adds a tint and fine grain to your screen. Preview the effect on a LaTeX equation and graph before applying it to every connected display.
 
-**v0.2.1** · macOS 13 or later · Apple silicon and Intel · [Download Masa](downloads/Masa-0.2.zip)
+**v0.2.2** · macOS 13 or later · Apple silicon and Intel · [Download Masa](downloads/Masa-0.2.zip)
 
-> [!WARNING]
-> **Known issue · Brief flicker when switching apps**
->
-> The filter can briefly disappear when you press **⌘ Tab** to switch apps on the same desktop or swipe between **full-screen apps** on the trackpad. The screen may look brighter for a moment. The filter returns automatically when the transition ends.
+On supported displays, Masa now keeps tint and dimming active when you switch apps with **⌘ Tab** or swipe between **full-screen apps** on the trackpad.
 
 <p align="center">
   <img src="docs/Masa.png" width="440" alt="Masa’s Screen Filter panel previewing a damped oscillation with Paper selected, 65% intensity and 25% grain">
@@ -25,9 +22,14 @@ Masa starts with the filter off and Paper selected at 65% intensity and 25% grai
 
 ## How it works
 
-Masa places a transparent overlay on each display. Clicks pass through to the app underneath. Masa keeps the overlays in place when the display list refreshes and checks their visibility when you switch apps or Spaces.
+Masa reads each display’s color transfer table and applies the filter to a copy. Every adjustment starts from the original values. Changing apps or Spaces leaves the active table in place. Turning the filter off, setting intensity to zero or quitting restores the original values if Masa still controls the table.
 
-Masa works offline. It does not capture your screen, log which apps you use, or save your settings. Your display’s color profile and hardware brightness stay unchanged. Turn the filter off for color-critical work.
+Only the fine grain needs a transparent window. Clicks pass through it. macOS can briefly hide that texture during a transition. Set **Grain** to **0%** to use tint and dimming without a window on supported displays.
+
+> [!WARNING]
+> If a display cannot use a transfer table or another app takes control of it, the menu bar tooltip shows **Overlay fallback**. On that display the entire filter can briefly disappear during a switch. Turn the filter off and on to retry after closing a competing color utility.
+
+Masa works offline. It does not capture your screen, log which apps you use, save your settings, edit your display profile or change hardware brightness. Turn the filter off for color-critical work.
 
 ## Build from source
 
@@ -51,11 +53,12 @@ tectonic -o Sources Sources/Layout.tex
 
 ## Run the tests
 
-The tests render the panel offscreen, check the English accessibility labels and simulate two displays. They verify that 1,000 display list refreshes and 334 temporarily empty lists preserve the original overlays. They do not measure individual frames during macOS transitions.
+The tests render the panel offscreen and simulate two displays without changing your screen. They check 2,000 focus and Space events with hidden windows, display list changes, calibration, all three presets, fallback and restoration. These tests do not measure physical screen brightness.
 
 ```sh
 OUT="$(mktemp -d)"
 xcrun swiftc -swift-version 5 -parse-as-library \
-  Sources/Filter.swift Sources/Panel.swift Tests/Check.swift -o "$OUT/check"
+  Sources/Filter.swift Sources/Transfer.swift Sources/Panel.swift \
+  Tests/Check.swift Tests/Transitions.swift -o "$OUT/check"
 "$OUT/check" Sources/Layout.pdf "$OUT"
 ```

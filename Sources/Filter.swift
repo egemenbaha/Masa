@@ -36,30 +36,63 @@ struct Filter: Equatable {
             provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)!
     }()
 
-    func draw(over rect: CGRect, in context: CGContext) {
+    // Two black and two white dots per 8 × 8 block, in a fixed random
+    // order. If macOS masks the texture window, its contribution to a flat
+    // field changes by at most 0.115 / 32 before display calibration.
+    static let speckles: CGImage = {
+        let side = 192
+        var state: UInt64 = 711
+        var rgba = [UInt8](repeating: 0, count: side * side * 4)
+        for y in stride(from: 0, to: side, by: 8) {
+            for x in stride(from: 0, to: side, by: 8) {
+                var positions = Array(0..<64)
+                for k in 0..<4 {
+                    state = state &* 6364136223846793005 &+ 1442695040888963407
+                    positions.swapAt(k, k + Int(state >> 32) % (64 - k))
+                    let i = positions[k]
+                    let offset = ((y + i / 8) * side + x + i % 8) * 4
+                    let value: UInt8 = k < 2 ? 0 : 255
+                    for c in 0..<3 { rgba[offset + c] = value }
+                    rgba[offset + 3] = 255
+                }
+            }
+        }
+        return CGImage(width: side, height: side, bitsPerComponent: 8, bitsPerPixel: 32,
+            bytesPerRow: 4 * side, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+            provider: CGDataProvider(data: Data(rgba) as CFData)!, decode: nil,
+            shouldInterpolate: false, intent: .defaultIntent)!
+    }()
+
+    func draw(over rect: CGRect, in context: CGContext, textureOnly: Bool = false) {
         guard amount > 0 else { return }
         context.saveGState()
         defer { context.restoreGState() }
         context.clip(to: rect)
         let (r, g, b, a) = tint.rgba
-        context.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: a * amount))
-        context.fill(rect)
+        if !textureOnly {
+            context.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: a * amount))
+            context.fill(rect)
+        }
         if grainOpacity > 0 {
-            context.setAlpha(grainOpacity)
+            let tile = textureOnly ? Self.speckles : Self.tile
+            let gain = (1 - a * amount) * (1 - grainOpacity)
+            context.setAlpha(textureOnly ? grainOpacity / gain : grainOpacity)
             context.interpolationQuality = .none
-            let side = CGFloat(Self.tile.width) / max(1, abs(context.ctm.a))
-            context.draw(Self.tile, in: CGRect(x: 0, y: 0, width: side, height: side), byTiling: true)
+            let side = CGFloat(tile.width) / max(1, abs(context.ctm.a))
+            context.draw(tile, in: CGRect(x: 0, y: 0, width: side, height: side), byTiling: true)
         }
     }
 }
 
 @MainActor final class VeilView: NSView {
     var filter = Filter() { didSet { if oldValue != filter { needsDisplay = true } } }
+    var textureOnly = false { didSet { if oldValue != textureOnly { needsDisplay = true } } }
     override var isOpaque: Bool { false }
     override func draw(_ dirty: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.clear(dirty)
-        if filter.visible { filter.draw(over: bounds, in: ctx) }
+        if filter.visible { filter.draw(over: bounds, in: ctx, textureOnly: textureOnly) }
     }
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func viewDidChangeBackingProperties() { super.viewDidChangeBackingProperties(); needsDisplay = true }
@@ -121,26 +154,47 @@ struct DisplayArea: Equatable {
     }
 }
 
-/// Windows belong to this process. No changes to display profiles, gamma or system preferences.
+/// Each display can independently use output color or the overlay fallback.
 @MainActor final class Desktop {
     private(set) var windows: [CGDirectDisplayID: Veil] = [:]
+    private let tone: DisplayTone
+    private var displays: [DisplayArea] = []
+    private var settings = Filter()
+    init(transfer: TransferIO) { tone = DisplayTone(io: transfer) }
+
+    func usesDisplayTone(_ screen: NSScreen?) -> Bool {
+        guard let id = screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
+        return settings.visible && tone.isActive(id.uint32Value)
+    }
+
+    var hasOverlayFallback: Bool { windows.values.contains { !$0.surface.textureOnly } }
+
     func clear() {
+        settings.enabled = false
+        displays.removeAll()
+        tone.release()
         for w in windows.values { w.close() }
         windows.removeAll()
     }
 
     func apply(_ filter: Filter) {
-        reconcile(filter, displays: DisplayArea.current) { window in
-            window.displayIfNeeded()
-            window.orderFrontRegardless()
-        }
+        reconcile(filter, displays: DisplayArea.current, present: show)
+    }
+
+    private func show(_ window: Veil) {
+        window.displayIfNeeded()
+        window.orderFrontRegardless()
     }
 
     // Both app activation and a completed Space switch can leave a panel unordered.
     // Never hide, resize or repaint a healthy window when focus changes.
-    func checkVisibility() {
+    func checkVisibility(present: ((Veil) -> Void)? = nil) {
+        let showWindow = present ?? show
+        if displays.contains(where: { tone.changed($0.id) }) {
+            reconcile(settings, displays: displays, present: showWindow)
+        }
         for w in windows.values where !w.isVisible || !w.isOnActiveSpace {
-            w.orderFrontRegardless()
+            showWindow(w)
         }
     }
 
@@ -150,15 +204,18 @@ struct DisplayArea: Equatable {
         // A transient empty screen list can occur mid-reconfiguration. Keep the last
         // good frame until the replacement display list arrives.
         let valid = displays.filter { !$0.frame.isEmpty }
-        guard !valid.isEmpty else {
-            for w in windows.values { w.surface.filter = filter }
-            return
-        }
+        guard !valid.isEmpty else { return }
+        self.displays = valid
+        settings = filter
         let connected = Set(valid.map(\.id))
+        tone.release(except: connected)
         var old = windows
         var next: [CGDirectDisplayID: Veil] = [:]
         var newWindows: [Veil] = []
-        for display in valid where next[display.id] == nil {
+        var visited: Set<CGDirectDisplayID> = []
+        for display in valid where visited.insert(display.id).inserted {
+            let textureOnly = tone.apply(filter, to: display.id)
+            if textureOnly && filter.grainOpacity == 0 { continue }
             let window: Veil
             if let current = old.removeValue(forKey: display.id) {
                 window = current
@@ -170,6 +227,7 @@ struct DisplayArea: Equatable {
                 window = Veil(covering: display.frame)
                 newWindows.append(window)
             }
+            window.surface.textureOnly = textureOnly
             window.configure(filter, frame: display.frame)
             next[display.id] = window
         }

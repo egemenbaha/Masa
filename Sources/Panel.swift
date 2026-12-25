@@ -140,6 +140,10 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
     override var isFlipped: Bool { true }
     let sheet: PrintSheet
     private(set) var settings = Filter()
+    // The display already tints the whole panel when output filtering is active.
+    var previewUsesDisplayTone = false {
+        didSet { if oldValue != previewUsesDisplayTone { needsDisplay = true } }
+    }
     var changed: (Filter) -> Void = { _ in }
     var quit: () -> Void = {}
     private(set) var picks = [Press]()
@@ -223,7 +227,7 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
         NSColor.white.setFill()
         proof.fill()
         sheet.printArea(proof, into: proof)
-        settings.draw(over: proof, in: context)
+        settings.draw(over: proof, in: context, textureOnly: previewUsesDisplayTone)
         ink.withAlphaComponent(0.14).setStroke()
         let border = NSBezierPath(rect: proof.insetBy(dx: 0.25, dy: 0.25))
         border.lineWidth = 0.5

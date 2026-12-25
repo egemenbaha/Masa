@@ -35,7 +35,10 @@ import AppKit
 }
 
 @MainActor final class App: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    private let desktop = Desktop()
+    private let desktop = Desktop(transfer: QuartzTransfer())
+    private var sleeping = false
+    private var inactiveSession = false
+    private var suspended: Bool { sleeping || inactiveSession }
     private var item: NSStatusItem!
     private var controls: FilterPanel!
     private var panel: PaperWindow!
@@ -79,7 +82,10 @@ import AppKit
         controls.changed = { [weak self] filter in self?.update(filter) }
         update(controls.settings)
         let center = NSWorkspace.shared.notificationCenter
-        center.addObserver(self, selector: #selector(wake(_:)), name: NSWorkspace.didWakeNotification, object: nil)
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification,
+                     NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            center.addObserver(self, selector: #selector(sessionChanged(_:)), name: name, object: nil)
+        }
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             center.addObserver(self, selector: #selector(switched(_:)), name: name, object: nil)
         }
@@ -98,27 +104,47 @@ import AppKit
     }
 
     private func update(_ filter: Filter) {
-        desktop.apply(filter)
+        if !suspended { desktop.apply(filter) }
+        reflectDisplayState()
+    }
+    private func reflectDisplayState() {
+        guard let controls, let panel else { return }
+        let filter = controls.settings
+        controls.previewUsesDisplayTone = desktop.usesDisplayTone(panel.screen)
         item.button?.image = symbols[filter.enabled ? 1 : 0]
         let name = filter.enabled ? filter.tint.title + " \(filter.intensity)%" : "Off"
-        item.button?.toolTip = "Masa · \(name) — Right-click to turn the filter on or off"
+        let mode = desktop.hasOverlayFallback ? " · Overlay fallback" : ""
+        item.button?.toolTip = "Masa · \(name)\(mode) — Right-click to turn the filter on or off"
     }
+    func windowDidChangeScreen(_ notification: Notification) { reflectDisplayState() }
     func windowDidResignKey(_ notification: Notification) { panel?.orderOut(nil) }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if let button = item?.button { panel?.show(near: button) }
         return true
     }
-    @objc private func wake(_ notification: Notification) { resync() }
+    @objc private func sessionChanged(_ notification: Notification) {
+        switch notification.name {
+        case NSWorkspace.willSleepNotification: sleeping = true
+        case NSWorkspace.didWakeNotification: sleeping = false
+        case NSWorkspace.sessionDidResignActiveNotification: inactiveSession = true
+        case NSWorkspace.sessionDidBecomeActiveNotification: inactiveSession = false
+        default: return
+        }
+        if suspended { desktop.clear() } else { resync() }
+    }
     @objc private func switched(_ notification: Notification) {
         // No app identifiers or window contents are read or retained.
+        guard !suspended else { return }
         desktop.checkVisibility()
+        reflectDisplayState()
     }
     func applicationDidChangeScreenParameters(_ notification: Notification) { resync() }
     private func resync() {
-        guard let controls else { return }
+        guard let controls, !suspended else { return }
         desktop.apply(controls.settings)
         desktop.checkVisibility()
         if panel.isVisible, let button = item.button { panel.place(near: button) }
+        reflectDisplayState()
     }
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)

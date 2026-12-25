@@ -17,7 +17,7 @@ xcrun swiftc -swift-version 5 -parse-as-library Icon.swift -o "$stage/icon"
 "$stage/icon" Layout.pdf "$app/Contents/Resources/Masa.icns"
 for cpu in arm64 x86_64; do
     xcrun swiftc -O -swift-version 5 -parse-as-library -target "$cpu-apple-macosx13.0" \
-        Filter.swift Panel.swift Masa.swift -o "$stage/Masa-$cpu"
+        Filter.swift Transfer.swift Panel.swift Masa.swift -o "$stage/Masa-$cpu"
 done
 xcrun lipo -create "$stage/Masa-arm64" "$stage/Masa-x86_64" -output "$app/Contents/MacOS/Masa"
 codesign --force --sign - --timestamp=none "$app"
