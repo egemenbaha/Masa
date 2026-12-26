@@ -1,8 +1,13 @@
 import AppKit
+import Carbon.HIToolbox
 
 // Local, offline rendering. Tests never turn on the desktop overlay.
 @main @MainActor struct Check {
     static func main() throws {
+        if CommandLine.arguments.dropFirst().first == "--shortcut" {
+            runShortcutCheck()
+            return
+        }
         _ = NSApplication.shared
         let url = URL(fileURLWithPath: CommandLine.arguments[1])
         let folder = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
@@ -33,6 +38,13 @@ import AppKit
         precondition(panel.texture.accessibilityLabel() == "Grain")
         precondition(panel.exit.accessibilityLabel() == "Quit Masa")
         precondition(panel.power.accessibilityLabel() == "Turn Filter On")
+        panel.setShortcut(nil)
+        precondition(panel.hidePanel.toolTip?.contains("Reopen Masa from Finder") == true)
+        panel.setShortcut("⌃⌥⇧M")
+        precondition(panel.hidePanel.toolTip?.contains("⌃⌥⇧M") == true)
+        panel.setShortcut("⌃⌥⌘M")
+        precondition(panel.hidePanel.accessibilityLabel() == "Hide panel")
+        precondition(panel.hidePanel.toolTip?.contains("⌃⌥⌘M") == true)
         let paper = try render("Masa")
         for tone in Tint.allCases {
             panel.picks[tone.rawValue].performClick(nil)
@@ -50,6 +62,15 @@ import AppKit
         precondition(panel.settings.visible)
         precondition(panel.power.accessibilityLabel() == "Turn Filter Off")
         _ = try render("Enabled")
+        var didQuit = false
+        panel.quit = { didQuit = true }
+        let beforeHide = panel.settings
+        let count = changes.count
+        panel.hidePanel.performClick(nil)
+        precondition(!didQuit && panel.settings == beforeHide && changes.count == count)
+        panel.exit.performClick(nil)
+        precondition(didQuit)
+        print("PASS — hide preserves active filter and quit remains separate")
         for (slider, n) in [(panel.strength, 88), (panel.texture, 11)] {
             slider.doubleValue = Double(n)
             slider.sendAction(slider.action, to: slider.target)
@@ -126,5 +147,68 @@ import AppKit
             }
         }
         print("PASS — preview, presets, switch, sliders, launch defaults, two simulated screens, refresh and removal")
+    }
+
+    // Opt in from a logged-in session. Send test events only to this process.
+    private static func runShortcutCheck() {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        DispatchQueue.main.async {
+            let shortcut = PanelShortcut()
+            var count = 0
+            shortcut.onPress = { count += 1 }
+            shortcut.start()
+            guard let keys = shortcut.keys else { fatalError("Both panel shortcuts unavailable") }
+            print("Registered", keys)
+            func dispatch(_ id: UInt32) {
+                var event: EventRef?
+                precondition(CreateEvent(nil, OSType(kEventClassKeyboard),
+                    UInt32(kEventHotKeyPressed), 0, 0, &event) == noErr)
+                defer { ReleaseEvent(event) }
+                var key = EventHotKeyID(signature: 0x4D617361, id: id)
+                precondition(SetEventParameter(event, EventParamName(kEventParamDirectObject),
+                    EventParamType(typeEventHotKeyID), MemoryLayout<EventHotKeyID>.size, &key) == noErr)
+                _ = SendEventToEventTarget(event, GetApplicationEventTarget())
+            }
+            dispatch(2)
+            precondition(count == 0)
+            dispatch(1)
+            precondition(count == 1)
+            shortcut.stop()
+            dispatch(1)
+            precondition(count == 1 && shortcut.keys == nil)
+            shortcut.start()
+            precondition(shortcut.keys == keys)
+            dispatch(1)
+            precondition(count == 2)
+            shortcut.stop()
+            print("PASS — hotkey registration, dispatch, removal and re-registration")
+
+            // Reserve combinations inside this process to exercise both fallback paths.
+            var reservations: [EventHotKeyRef] = []
+            for (index, modifiers) in [controlKey | optionKey | cmdKey, controlKey | optionKey | shiftKey].enumerated() {
+                let key = EventHotKeyID(signature: 0x54455354, id: UInt32(index))
+                var ref: EventHotKeyRef?
+                if RegisterEventHotKey(UInt32(kVK_ANSI_M), UInt32(modifiers), key,
+                                       GetApplicationEventTarget(), 0, &ref) == noErr, let ref {
+                    reservations.append(ref)
+                }
+                shortcut.start()
+                if index == 0 {
+                    precondition(shortcut.keys == "⌃⌥⇧M" || shortcut.keys == nil)
+                } else {
+                    precondition(shortcut.keys == nil)
+                }
+                print("Reserved through choice", index + 1, "→", shortcut.keys ?? "Finder")
+                shortcut.stop()
+            }
+            for ref in reservations { UnregisterEventHotKey(ref) }
+            shortcut.start()
+            precondition(shortcut.keys == keys)
+            shortcut.stop()
+            print("PASS — unavailable shortcuts and recovery")
+            app.terminate(nil)
+        }
+        app.run()
     }
 }

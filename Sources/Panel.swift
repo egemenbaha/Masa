@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 // Coordinates in the typeset sheet are measured in bp from the upper left.
 // Only the lettering is supplied by TeX. Controls stay native and keyboard-accessible.
@@ -53,7 +54,7 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
 }
 
 @MainActor final class Press: NSButton {
-    enum Purpose { case tint(Tint), power, quit }
+    enum Purpose { case tint(Tint), power, quit, hidePanel }
     let sheet: PrintSheet
     let purpose: Purpose
     var selected = false { didSet { needsDisplay = true } }
@@ -79,6 +80,7 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
         switch purpose {
         case .tint(let tone): setAccessibilityLabel(tone.title)
         case .power: setAccessibilityLabel("Turn Filter On")
+        case .hidePanel: setAccessibilityLabel("Hide panel")
         case .quit: setAccessibilityLabel("Quit Masa")
         }
     }
@@ -109,6 +111,18 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
             (isHighlighted ? NSColor(white: 0.31, alpha: 1) : ink).setFill()
             NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill()
             sheet.label(selected ? 572 : 536, x: x, at: y)
+        case .hidePanel:
+            let center = CGPoint(x: x, y: y)
+            disk(center, 10, ink.withAlphaComponent(isHighlighted ? 0.21 : 0.085))
+            let mark = NSBezierPath()
+            mark.lineWidth = 1.55
+            mark.lineCapStyle = .round
+            for sign: CGFloat in [-1, 1] {
+                mark.move(to: NSPoint(x: x-3.5, y: y-3.5*sign))
+                mark.line(to: NSPoint(x: x+3.5, y: y+3.5*sign))
+            }
+            ink.setStroke()
+            mark.stroke()
         case .quit:
             if isHighlighted {
                 ink.withAlphaComponent(0.08).setFill()
@@ -149,12 +163,15 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
     private(set) var picks = [Press]()
     let power: Press
     let exit: Press
+    let hidePanel: Press
+    private let shortcutLabel = NSTextField(labelWithString: "")
     let strength = NSSlider()
     let texture = NSSlider()
 
     init(sheet: PrintSheet) {
         self.sheet = sheet
         power = Press(.power, sheet, frame: NSRect(x: 238, y: 453, width: 172, height: 41))
+        hidePanel = Press(.hidePanel, sheet, frame: NSRect(x: 385, y: 10, width: 30, height: 30))
         exit = Press(.quit, sheet, frame: NSRect(x: 20, y: 453, width: 57, height: 41))
         super.init(frame: NSRect(origin: .zero, size: Self.size))
         appearance = NSAppearance(named: .aqua)
@@ -180,11 +197,25 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
         power.tap = { [weak self] in self?.toggle() }
         exit.tap = { [weak self] in self?.quit() }
         exit.toolTip = "Quit Masa (⌘Q)"
+        hidePanel.tap = { [weak self] in self?.window?.orderOut(nil) }
+        addSubview(hidePanel)
+        shortcutLabel.frame = NSRect(x: 107, y: 17, width: 197, height: 16)
+        shortcutLabel.alignment = .center
+        shortcutLabel.font = .systemFont(ofSize: 12, weight: .medium)
+        shortcutLabel.textColor = ink.withAlphaComponent(0.72)
+        addSubview(shortcutLabel)
+        setShortcut(nil)
         addSubview(power)
         addSubview(exit)
         refresh()
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    func setShortcut(_ shortcut: String?) {
+        shortcutLabel.stringValue = shortcut.map { "Panel  " + $0 } ?? "Reopen Masa from Finder"
+        let reopen = shortcut.map { "Press " + $0 + " to reopen." } ?? "Reopen Masa from Finder."
+        hidePanel.toolTip = "Hide panel and keep Masa running. " + reopen
+    }
 
     func select(_ tone: Tint) {
         settings.tint = tone
@@ -219,8 +250,8 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
         let title = NSRect(x: 0, y: 0, width: 440, height: 108)
         sheet.printArea(title, into: title)
         let active = settings.enabled
-        sheet.label(active ? 644 : 608, x: 400, at: 25, width: 40)
-        disk(CGPoint(x: 378, y: 25), 3.35, active ?
+        sheet.label(active ? 644 : 608, x: 359, at: 25, width: 40)
+        disk(CGPoint(x: 337, y: 25), 3.35, active ?
              NSColor(srgbRed: 0.16, green: 0.40, blue: 0.29, alpha: 1) :
              NSColor(white: 0.59, alpha: 1))
         let proof = NSRect(x: 30, y: 110, width: 380, height: 182)
@@ -243,5 +274,55 @@ private let stock = NSColor(srgbRed: 0.994, green: 0.99, blue: 0.973, alpha: 1)
             let size = str.size(withAttributes: attr)
             str.draw(at: NSPoint(x: 410-size.width, y: 372+CGFloat(i)*40-size.height/2), withAttributes: attr)
         }
+    }
+}
+
+/// Register only the panel shortcut. No keyboard event monitor is needed.
+@MainActor final class PanelShortcut {
+    private var registration: EventHotKeyRef?
+    private var handler: EventHandlerRef?
+    private static let identifier = EventHotKeyID(signature: 0x4D617361, id: 1) // Masa
+    private(set) var keys: String?
+    var onPress: () -> Void = {}
+
+    func start() {
+        guard handler == nil else { return }
+        var type = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
+                                 eventKind: UInt32(kEventHotKeyPressed))
+        let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, context in
+            guard let event, let context else { return OSStatus(eventNotHandledErr) }
+            var key = EventHotKeyID()
+            let result = GetEventParameter(event, EventParamName(kEventParamDirectObject),
+                                           EventParamType(typeEventHotKeyID), nil,
+                                           MemoryLayout<EventHotKeyID>.size, nil, &key)
+            guard result == noErr else { return OSStatus(eventNotHandledErr) }
+            // The application event target delivers this handler on the main thread.
+            return MainActor.assumeIsolated {
+                guard key.signature == PanelShortcut.identifier.signature, key.id == PanelShortcut.identifier.id else {
+                    return OSStatus(eventNotHandledErr)
+                }
+                let shortcut = Unmanaged<PanelShortcut>.fromOpaque(context).takeUnretainedValue()
+                shortcut.onPress()
+                return noErr
+            }
+        }, 1, &type, Unmanaged.passUnretained(self).toOpaque(), &handler)
+        guard status == noErr else { return }
+        for (modifiers, name) in [(controlKey | optionKey | cmdKey, "⌃⌥⌘M"),
+                                  (controlKey | optionKey | shiftKey, "⌃⌥⇧M")] {
+            if RegisterEventHotKey(UInt32(kVK_ANSI_M), UInt32(modifiers), Self.identifier,
+                                   GetApplicationEventTarget(), 0, &registration) == noErr {
+                keys = name
+                return
+            }
+        }
+        stop()
+    }
+
+    func stop() {
+        if let registration { UnregisterEventHotKey(registration) }
+        if let handler { RemoveEventHandler(handler) }
+        registration = nil
+        handler = nil
+        keys = nil
     }
 }

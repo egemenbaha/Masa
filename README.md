@@ -16,7 +16,15 @@ On supported displays, Masa now keeps tint and dimming active when you switch ap
 2. Click **𝓜** in the menu bar. Choose **Paper**, **Amber**, or **Dim** and adjust **Intensity** and **Grain**.
 3. Click **Turn Filter On**. Changes take effect immediately while the filter is on.
 
-Press **Esc** to hide the panel. Right-click **𝓜** to turn the filter on or off without opening the panel. **Quit** closes Masa and removes the filter from every display.
+Press **Esc** or **⌘W** to hide the panel and keep the filter running. Right-click **𝓜** to toggle the filter. Choose **Quit** or press **⌘Q** with the panel focused to exit Masa and remove the filter.
+
+### Reopen the panel when the menu bar is full
+
+[Build from source](#build-from-source) for the panel shortcut and **×** button shown above. The v0.2.2 download predates these controls.
+
+Press **⌃⌥⌘M** (Control–Option–Command–M) from any app to show or hide the panel. If macOS declines that shortcut, Masa tries **⌃⌥⇧M**. The panel header shows the available shortcut. You can also double-click `Masa.app` in Finder to reopen the panel. Click **×** to hide it without changing the filter.
+
+Masa requests a spot toward the right of the menu bar. Hold **⌘** and drag **𝓜** to move it. macOS remembers the position and may hide the icon when space is limited.
 
 Masa starts with the filter off and Paper selected at 65% intensity and 25% grain. Settings reset when you quit.
 
@@ -29,7 +37,7 @@ Only the fine grain needs a transparent window. Clicks pass through it. macOS ca
 > [!WARNING]
 > If a display cannot use a transfer table or another app takes control of it, the menu bar tooltip shows **Overlay fallback**. On that display the entire filter can briefly disappear during a switch. Turn the filter off and on to retry after closing a competing color utility.
 
-Masa works offline. It does not capture your screen, log which apps you use, save your settings, edit your display profile or change hardware brightness. Turn the filter off for color-critical work.
+Masa works offline. It does not capture your screen, log which apps you use, save your filter settings, edit your display profile or change hardware brightness. Turn the filter off for color-critical work.
 
 ## Build from source
 
@@ -54,6 +62,8 @@ tectonic -o Sources Sources/Layout.tex
 ## Run the tests
 
 The tests render the panel offscreen and simulate two displays without changing your screen. They check 2,000 focus and Space events with hidden windows, display list changes, calibration, all three presets, fallback and restoration. These tests do not measure physical screen brightness.
+
+To test global shortcut registration, run `"$OUT/check" --shortcut` in a logged-in macOS session after compiling the test below. Quit Masa first to free its shortcut. The test sends events only to its own process.
 
 ```sh
 OUT="$(mktemp -d)"
