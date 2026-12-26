@@ -157,6 +157,7 @@ struct DisplayArea: Equatable {
 /// Each display can independently use output color or the overlay fallback.
 @MainActor final class Desktop {
     private(set) var windows: [CGDirectDisplayID: Veil] = [:]
+    private(set) var overlaySpace: OverlaySpace?
     private let tone: DisplayTone
     private var displays: [DisplayArea] = []
     private var settings = Filter()
@@ -175,6 +176,7 @@ struct DisplayArea: Equatable {
         tone.release()
         for w in windows.values { w.close() }
         windows.removeAll()
+        overlaySpace = nil
     }
 
     func apply(_ filter: Filter) {
@@ -184,6 +186,8 @@ struct DisplayArea: Equatable {
     private func show(_ window: Veil) {
         window.displayIfNeeded()
         window.orderFrontRegardless()
+        if overlaySpace == nil { overlaySpace = OverlaySpace() }
+        overlaySpace?.include(window)
     }
 
     // Both app activation and a completed Space switch can leave a panel unordered.
@@ -193,8 +197,11 @@ struct DisplayArea: Equatable {
         if displays.contains(where: { tone.changed($0.id) }) {
             reconcile(settings, displays: displays, present: showWindow)
         }
-        for w in windows.values where !w.isVisible || !w.isOnActiveSpace {
-            showWindow(w)
+        for w in windows.values {
+            // An independent overlay can report isOnActiveSpace == false
+            // while fully visible. Reordering it would interrupt a swipe.
+            if w.isVisible && overlaySpace?.include(w) == true { continue }
+            if !w.isVisible || !w.isOnActiveSpace { showWindow(w) }
         }
     }
 
@@ -234,5 +241,6 @@ struct DisplayArea: Equatable {
         windows = next
         for window in newWindows { present(window) }
         for removed in old.values { removed.close() }
+        if windows.isEmpty { overlaySpace = nil }
     }
 }
