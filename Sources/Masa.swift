@@ -12,12 +12,17 @@ import AppKit
         return super.performKeyEquivalent(with: event)
     }
 
-    func place(near button: NSStatusBarButton) {
-        let anchor = button.window?.convertToScreen(button.convert(button.bounds, to: nil))
-        if let screen = button.window?.screen ?? NSScreen.main {
+    func place(near button: NSStatusBarButton?) {
+        // A hidden status window can still report a frame under the camera housing.
+        let window = button?.window
+        let anchor = window?.occlusionState.contains(.visible) == true ? window?.frame : nil
+        let pointerScreen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) }
+        if let screen = (anchor == nil ? pointerScreen : window?.screen) ?? NSScreen.main {
             let area = screen.visibleFrame
-            let x = (anchor?.midX ?? area.maxX) - frame.width/2
-            let y = min(anchor?.minY ?? area.maxY, area.maxY)
+            let safeRight = screen.auxiliaryTopRightArea?.minX ?? area.minX
+            let usable = anchor.flatMap { $0.minX >= safeRight && $0.maxX <= area.maxX ? $0 : nil }
+            let x = (usable?.midX ?? area.midX) - frame.width/2
+            let y = min(usable?.minY ?? area.maxY, area.maxY)
             let top = min(area.maxY, max(y-5, area.minY+frame.height))
             let left = max(area.minX+6, min(area.maxX-frame.width-6, x))
             if frame.minX != left || frame.maxY != top {
@@ -28,7 +33,7 @@ import AppKit
         }
     }
 
-    func show(near button: NSStatusBarButton) {
+    func show(near button: NSStatusBarButton?) {
         place(near: button)
         makeKeyAndOrderFront(nil)
     }
@@ -39,6 +44,7 @@ import AppKit
     private var sleeping = false
     private var inactiveSession = false
     private var suspended: Bool { sleeping || inactiveSession }
+    private let shortcut = PanelShortcut()
     private var item: NSStatusItem!
     private var controls: FilterPanel!
     private var panel: PaperWindow!
@@ -54,14 +60,21 @@ import AppKit
             NSApp.terminate(nil)
             return
         }
+        // A first-launch hint for AppKit. A position saved by Command-dragging
+        // takes precedence, and macOS ultimately decides which items fit.
+        let name = "Masa"
+        UserDefaults.standard.register(defaults: ["NSStatusItem Preferred Position " + name: 350])
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        guard let button = item.button else { NSApp.terminate(nil); return }
+        item.autosaveName = NSStatusItem.AutosaveName(name)
+        item.isVisible = true
         symbols = [sheet.glyph(enabled: false), sheet.glyph(enabled: true)]
-        button.image = symbols[0]
-        button.target = self
-        button.action = #selector(iconTapped(_:))
-        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
-        button.setAccessibilityLabel("Masa screen filter")
+        if let button = item.button {
+            button.image = symbols[0]
+            button.target = self
+            button.action = #selector(iconTapped(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            button.setAccessibilityLabel("Masa screen filter")
+        }
         controls = FilterPanel(sheet: sheet)
         panel = PaperWindow(contentRect: controls.bounds, styleMask: [.borderless, .nonactivatingPanel],
                             backing: .buffered, defer: false)
@@ -78,6 +91,9 @@ import AppKit
                                     .fullScreenAuxiliary, .ignoresCycle]
         panel.contentView = controls
         panel.delegate = self
+        shortcut.onPress = { [weak self] in self?.togglePanel() }
+        shortcut.start()
+        controls.setShortcut(shortcut.keys)
         controls.quit = { NSApp.terminate(nil) }
         controls.changed = { [weak self] filter in self?.update(filter) }
         update(controls.settings)
@@ -89,17 +105,24 @@ import AppKit
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
             center.addObserver(self, selector: #selector(switched(_:)), name: name, object: nil)
         }
-        panel.show(near: button)
+        panel.show(near: item.button)
     }
 
     @objc private func iconTapped(_ sender: NSStatusBarButton) {
         if NSApp.currentEvent?.type == .rightMouseUp ||
             NSApp.currentEvent?.modifierFlags.contains(.control) == true {
             controls.toggle()
-        } else if panel.isVisible {
+        } else {
+            togglePanel()
+        }
+    }
+
+    private func togglePanel() {
+        guard !suspended else { return }
+        if panel.isVisible && panel.isOnActiveSpace {
             panel.orderOut(nil)
         } else {
-            panel.show(near: sender)
+            panel.show(near: item.button)
         }
     }
 
@@ -114,12 +137,13 @@ import AppKit
         item.button?.image = symbols[filter.enabled ? 1 : 0]
         let name = filter.enabled ? filter.tint.title + " \(filter.intensity)%" : "Off"
         let mode = desktop.hasOverlayFallback ? " · Overlay fallback" : ""
-        item.button?.toolTip = "Masa · \(name)\(mode) — Right-click to turn the filter on or off"
+        let keys = shortcut.keys.map { " · Panel " + $0 } ?? ""
+        item.button?.toolTip = "Masa · \(name)\(mode)\(keys) — Right-click to turn the filter on or off"
     }
     func windowDidChangeScreen(_ notification: Notification) { reflectDisplayState() }
     func windowDidResignKey(_ notification: Notification) { panel?.orderOut(nil) }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if let button = item?.button { panel?.show(near: button) }
+        panel?.show(near: item?.button)
         return true
     }
     @objc private func sessionChanged(_ notification: Notification) {
@@ -143,13 +167,13 @@ import AppKit
         guard let controls, !suspended else { return }
         desktop.apply(controls.settings)
         desktop.checkVisibility()
-        if panel.isVisible, let button = item.button { panel.place(near: button) }
+        if panel.isVisible { panel.place(near: item.button) }
         reflectDisplayState()
     }
     func applicationWillTerminate(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.removeObserver(self)
+        shortcut.stop()
         desktop.clear()
-        if let item { NSStatusBar.system.removeStatusItem(item) }
     }
     func applicationShouldSaveApplicationState(_ app: NSApplication) -> Bool { false }
     func applicationShouldRestoreApplicationState(_ app: NSApplication) -> Bool { false }
